@@ -1,0 +1,320 @@
+---
+title: "Multiple Imputation for Missing Data"
+subtitle: "Introduction to Data Science | Fall 2026"
+author: "Daniel Kelly"
+format:
+  revealjs:
+    width: 1280
+    height: 720
+    slide-number: true
+    theme: default
+    css: custom.scss
+    scrollable: true
+jupyter: python3
+---
+
+## Background
+
+- From Trumbull, Connecticut
+- Senior studying Applied Data Analysis
+- Originally attended Stonehill College in Massachusetts, studying Business Administration
+- Before transferring to UConn, I decided to try a few different classes. One of them was a data analysis class, which I ended up enjoying more than the business classes I was taking. So when I got to UConn, I decided to switch my major to Applied Data Analysis.
+
+## What Is Missing Data?
+
+- Real-world datasets often have missing values.
+- Missing values can make analysis difficult.
+- Ignoring missing data can reduce the amount of information available.
+
+## Why Does Missing Data Matter?
+
+- Removing incomplete rows can mean losing useful information.
+- Filling in missing values incorrectly can affect results.
+- We need methods that handle missing information carefully.
+
+## What Is Multiple Imputation?
+
+- A method for handling missing values in a dataset.
+- Creates several completed versions of the data.
+- Each version contains different plausible replacement values.
+- Results are analyzed separately and then combined.
+
+## Overview
+
+1. Understand the problem of missing data.
+2. Learn how multiple imputation works.
+3. See a Python demonstration.
+4. Compare results and discuss limitations.
+5. Review the main takeaways.
+
+## Example: Student Data with Missing Values
+
+Imagine we collected information about students' study hours and exam scores.
+
+Some students did not report their study hours or scores.
+
+```{python}
+#| echo: true
+import pandas as pd
+import numpy as np
+
+data = pd.DataFrame({
+    "Study Hours": [2, 4, np.nan, 6, 8, 3, np.nan, 7],
+    "Exam Score": [65, 72, 78, np.nan, 90, 68, 82, 88]
+})
+
+print(data.to_string(index=False))
+```
+
+## Identifying Missing Values
+
+- `NaN` means a value is missing.
+- Two study-hour values are missing.
+- One exam score is missing.
+- Our goal is to estimate these values without pretending we know their exact answers.
+
+## How Multiple Imputation Works
+
+1. Look at the information we already have.
+2. Estimate missing values using relationships in the data.
+3. Repeat the process to create several completed datasets.
+4. Analyze each completed dataset separately.
+5. Combine the results to account for uncertainty.
+
+## Why Create Multiple Datasets?
+
+- We do not know the true missing values.
+- Different reasonable estimates are possible.
+- Using several datasets helps represent this uncertainty.
+- This is different from replacing every missing value with one fixed estimate.
+
+## Python: Multiple Imputation
+
+We use `IterativeImputer` to estimate missing values based on the other available information.
+
+- Uses relationships between study hours and exam scores.
+- Creates five completed datasets.
+- Allows the estimates to vary to reflect uncertainty.
+
+```{python}
+#| echo: false
+#| output: false
+from sklearn.experimental import enable_iterative_imputer
+from sklearn.impute import IterativeImputer
+
+completed_datasets = []
+
+for seed in range(5):
+    imputer = IterativeImputer(
+        sample_posterior=True,
+        random_state=seed,
+        max_iter=20
+    )
+    completed = pd.DataFrame(
+        imputer.fit_transform(data),
+        columns=data.columns
+    )
+    completed_datasets.append(completed)
+```
+
+## Comparing the Imputed Values
+
+Each completed dataset may contain different estimates for the missing values.
+
+```{python}
+#| echo: false
+results = pd.DataFrame({
+    f"Dataset {i+1}": [
+        round(df.loc[2, "Study Hours"], 2),
+        round(df.loc[6, "Study Hours"], 2),
+        round(df.loc[3, "Exam Score"], 2)
+    ]
+    for i, df in enumerate(completed_datasets)
+}, index=["Student 3: Hours", "Student 7: Hours", "Student 4: Score"])
+
+print(results.to_string())
+```
+
+## What Does This Show?
+
+- The original observed values stay the same.
+- Missing values are replaced with plausible estimates.
+- The five completed datasets can have different values.
+- This variation helps us account for uncertainty about missing information.
+
+## Before and After Imputation
+
+This chart compares the original missing data with one completed dataset.
+
+```{python}
+#| echo: false
+#| fig-width: 9
+#| fig-height: 4
+import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap
+
+fig, axes = plt.subplots(1, 2, figsize=(9, 4))
+
+axes[0].imshow(
+    data.isna().astype(int),
+    aspect="auto",
+    cmap=ListedColormap(["#4C9F70", "#E76F51"]),
+    vmin=0, vmax=1
+)
+axes[0].set_title("Before: Missing Values")
+
+axes[1].imshow(
+    completed_datasets[0].isna().astype(int),
+    aspect="auto",
+    cmap=ListedColormap(["#4C9F70", "#E76F51"]),
+    vmin=0, vmax=1
+)
+axes[1].set_title("After: Completed Data")
+
+for ax in axes:
+    ax.set_xticks([0, 1], ["Study Hours", "Exam Score"])
+    ax.set_yticks(range(8), range(1, 9))
+    ax.set_ylabel("Student")
+
+fig.tight_layout()
+plt.show()
+```
+
+**Green:** Value is present
+**Orange:** Value is missing
+
+## Visualizing Multiple Imputation
+
+This chart shows five different estimates for Student 3's missing study hours.
+
+```{python}
+#| echo: false
+#| fig-width: 9
+#| fig-height: 4.5
+import matplotlib.pyplot as plt
+
+estimates = [df.loc[2, "Study Hours"] for df in completed_datasets]
+
+fig, ax = plt.subplots()
+ax.bar(range(1, 6), estimates)
+ax.set(
+    xlabel="Completed Dataset",
+    ylabel="Estimated Study Hours",
+    title="Five Estimates for One Missing Value"
+)
+ax.set_xticks(range(1, 6))
+plt.show()
+```
+
+## Understanding the Chart
+
+- Each bar represents a different estimate for the same missing value.
+- The estimates differ because multiple imputation accounts for uncertainty.
+- The true missing value is unknown.
+- Using multiple estimates is more informative than relying on just one.
+
+## Analyzing the Five Datasets
+
+We calculate the average exam score in each completed dataset.
+
+```{python}
+#| echo: false
+mean_scores = [
+    df["Exam Score"].mean()
+    for df in completed_datasets
+]
+
+summary = pd.DataFrame({
+    "Dataset": range(1, 6),
+    "Average Exam Score": [round(x, 2) for x in mean_scores]
+})
+
+print(summary.to_string(index=False))
+```
+
+## Combining the Results
+
+We combine the five average exam scores into one overall estimate.
+
+```{python}
+#| echo: false
+combined_mean = np.mean(mean_scores)
+
+print(f"Combined average exam score: {combined_mean:.2f}")
+```
+
+- Each completed dataset gives us a slightly different result.
+- We average those results to get one overall estimate.
+- A full multiple-imputation analysis also combines uncertainty using Rubin's rules.
+
+## What Are Rubin's Rules?
+
+- Combine estimates from all completed datasets.
+- Consider uncertainty within each dataset.
+- Consider differences between the completed datasets.
+- Use both sources of uncertainty when calculating standard errors and confidence intervals.
+
+## Combining Uncertainty with Rubin's Rules
+
+A combined average alone does not tell us how uncertain our estimate is.
+
+- **Within-dataset uncertainty:** How much uncertainty exists in each analysis.
+- **Between-dataset uncertainty:** How much the results differ across the five datasets.
+- Rubin's rules combine both to calculate a standard error.
+
+```{python}
+#| echo: false
+m = len(completed_datasets)
+
+within_variance = np.mean([
+    df["Exam Score"].var(ddof=1) / len(df)
+    for df in completed_datasets
+])
+
+between_variance = np.var(mean_scores, ddof=1)
+
+total_variance = (
+    within_variance + (1 + 1/m) * between_variance
+)
+
+combined_se = np.sqrt(total_variance)
+
+print(f"Combined mean: {combined_mean:.2f}")
+print(f"Combined standard error: {combined_se:.2f}")
+```
+
+## What Does the Standard Error Tell Us?
+
+- The combined mean is our estimate of the average exam score.
+- The standard error describes uncertainty in that estimate.
+- Rubin's rules account for variation within and between completed datasets.
+- This gives a more complete picture than reporting the average alone.
+
+## Limitations of Multiple Imputation
+
+- Imputed values are estimates, not the actual missing answers.
+- Results depend on the quality of the available data.
+- The method relies on assumptions about why values are missing.
+- Multiple imputation cannot automatically fix biased or poorly collected data.
+- Very small datasets can produce unreliable estimates.
+
+## When Is Multiple Imputation Useful?
+
+- Surveys where some participants skip questions.
+- Medical research with incomplete patient information.
+- Education datasets with missing student responses.
+- Other studies where removing incomplete rows would waste useful information.
+
+## Key Takeaways
+
+1. Missing data can affect the accuracy of an analysis.
+2. Multiple imputation creates several plausible completed datasets.
+3. Each dataset is analyzed separately.
+4. Rubin's rules combine results while accounting for uncertainty.
+
+## Sources
+
+- [Scikit-learn: Imputation of Missing Values](https://scikit-learn.org/stable/modules/impute.html)
+- [Scikit-learn: IterativeImputer](https://scikit-learn.org/stable/modules/generated/sklearn.impute.IterativeImputer.html)
+- Rubin, D. B. (1987). *Multiple Imputation for Nonresponse in Surveys*. Wiley.
+- van Buuren, S. (2018). *Flexible Imputation of Missing Data* (2nd ed.). CRC Press.
